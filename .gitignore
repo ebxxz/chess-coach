@@ -2,3 +2,4 @@
 engine/
 __pycache__/
 data/*.db*
+dist/

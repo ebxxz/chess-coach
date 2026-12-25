@@ -4,6 +4,11 @@ setlocal
 cd /d "%~dp0"
 title Chess Coach
 
+rem The download from the releases page brings its own Python and engine.
+set "RUN=python\python.exe"
+if exist "%RUN%" goto run
+set "RUN=.venv\Scripts\python.exe"
+
 if exist ".venv\Scripts\python.exe" goto packages
 set "PY="
 py -3 -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>nul && set "PY=py -3"
@@ -22,7 +27,7 @@ if exist "engine\stockfish.exe" goto run
 ".venv\Scripts\python.exe" tools\get_stockfish.py || goto failed
 
 :run
-".venv\Scripts\python.exe" -m coach %*
+"%RUN%" -m coach %*
 if errorlevel 1 goto failed
 exit /b 0
 

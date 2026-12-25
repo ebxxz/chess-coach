@@ -6,12 +6,16 @@ turns them into practice positions, teaches openings and opening traps, and has 
 
 ## Start on Windows
 
-1. Install [Python](https://www.python.org/downloads/) 3.11 or newer.
-2. Download this project (green **Code** button, **Download ZIP**) and extract the ZIP. Do not start it from inside the ZIP.
+1. Download `ChessCoach-windows.zip` from the [latest release](https://github.com/ebxxz/chess-coach/releases/latest).
+   Everything is inside, there is nothing to install.
+2. Extract it. Do not start it from inside the ZIP.
 3. Double-click `start.bat`. If Windows warns about it, choose **More info**, then **Run anyway**.
 
-The first start downloads what is missing, including the Stockfish chess engine (about 80 MB). After that it only
-takes a moment. The app opens in your browser at http://127.0.0.1:8137. Close the black window to stop it.
+The app opens in your browser at http://127.0.0.1:8137. Close the black window to stop it. To update, extract a newer
+release over the old folder; your games stay.
+
+`start.bat` also works in a copy of the source code. It then needs [Python](https://www.python.org/downloads/) 3.11 or
+newer and downloads the rest on the first start.
 
 ## Start on Linux or macOS
 
@@ -48,6 +52,10 @@ Chess.com blitz; the Lichess rating taken for each is in `LICHESS` (the one for 
 files again, see `tools/read_games.py`, `tools/human_book.py` and `tools/fit_human.py`, in this order.
 
 Games behind the opponents: database.lichess.org (CC0). Opening names: lichess-org/chess-openings (CC0). Engine: Stockfish (GPLv3). Pieces and rules: python-chess (GPLv3).
+
+## Making a release
+
+Push a tag such as `v1.2.0`. GitHub tests the app on Windows, builds the ZIP (`tools/build_windows.py`) and publishes it.
 
 ## Licence
 

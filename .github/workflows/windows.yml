@@ -4,34 +4,66 @@ permissions:
   contents: read
 jobs:
   test:
+    name: Source code
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: First start with start.bat
         shell: pwsh
-        run: |
-          $app = Start-Process cmd -ArgumentList '/c start.bat --no-browser > out.txt 2>&1' -PassThru -WindowStyle Hidden
-          $url = 'http://127.0.0.1:8137'
-          $ok = $false
-          foreach ($i in 1..120) {
-            try { Invoke-WebRequest "$url/" -TimeoutSec 5 | Out-Null; $ok = $true; break } catch { Start-Sleep 2 }
-            if ($app.HasExited) { break }
-          }
-          Get-Content out.txt
-          if (-not $ok) { throw 'The app did not start' }
-          $json = @{ ContentType = 'application/json'; Method = 'Post' }
-          (Invoke-WebRequest "$url/static/js/main.js").Headers['Content-Type']
-          Invoke-RestMethod "$url/api/reply" @json -Body '{"moves":["a2a4","h7h5","a4a5","h5h4"],"level":400}' | ConvertTo-Json
-          $best = Invoke-RestMethod "$url/api/best" @json -Body '{"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"}'
-          "best first move: $($best.move.san)"
-          if (-not $best.move.san) { throw 'No best move' }
-          & .venv\Scripts\python.exe -m coach --no-browser
-          if ($LASTEXITCODE -eq 0) { throw 'A second copy could use the same port' }
-          taskkill /T /F /PID $app.Id
-          exit 0
+        run: tools\check_windows.ps1 -Folder . -Python .venv\Scripts\python.exe
       - name: Tests
         run: .venv\Scripts\python.exe -m unittest tests.test_backend tests.test_testboard tests.test_human tests.test_traps tests.test_explain
+
+  package:
+    name: Download package
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python tools\build_windows.py
+      - name: Start it as a user would, without any other Python
+        shell: pwsh
+        run: |
+          Expand-Archive dist\ChessCoach-windows.zip "$env:RUNNER_TEMP\My Downloads"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:pythonLocation, Env:Python*_ROOT_DIR -ErrorAction SilentlyContinue
+          & tools\check_windows.ps1 -Folder "$env:RUNNER_TEMP\My Downloads\Chess Coach" -Python python\python.exe
+          if (Test-Path "$env:RUNNER_TEMP\My Downloads\Chess Coach\.venv") { throw 'It did not use its own Python' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ChessCoach-windows
+          path: dist/ChessCoach-windows.zip
+          retention-days: 3
+
+  release:
+    name: Publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ChessCoach-windows
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          **Windows:** download `ChessCoach-windows.zip` below, extract it and double-click `start.bat`. Nothing needs to be installed.
+          If Windows warns about it, choose "More info", then "Run anyway".
+
+          **Updating:** extract it over the old folder. Your games stay.
+
+          **Linux and macOS:** see the README.
+
+          Contains Stockfish 19 (GPLv3, [source](https://github.com/official-stockfish/Stockfish/tree/sf_19)) and Python.
+          EOF
+          gh release create "$GITHUB_REF_NAME" ChessCoach-windows.zip --repo "$GITHUB_REPOSITORY" --title "Chess Coach $GITHUB_REF_NAME" --notes-file notes.md --verify-tag

@@ -38,6 +38,8 @@ def main():
             with z.open(exe) as source, open(part, "wb") as out:
                 shutil.copyfileobj(source, out)
             part.replace(TARGET)        # only a complete file gets the final name
+            for text in ("Copying.txt", "AUTHORS"):
+                (TARGET.parent / text).write_bytes(z.read("stockfish/" + text))
 
 
 if __name__ == "__main__":
