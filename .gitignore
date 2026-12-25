@@ -1,0 +1,4 @@
+.venv/
+engine/
+__pycache__/
+data/*.db*

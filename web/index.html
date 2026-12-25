@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chess coach</title>
+<link rel="icon" href="/pieces/wN.svg" type="image/svg+xml">
+<script src="/static/js/theme.js"></script>
+<link rel="stylesheet" href="/static/css/app.css">
+<script type="module" src="/static/js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#main" id="skip">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#/games"><img src="/pieces/wN.svg" alt="" width="34" height="34"><span>Chess coach</span></a>
+  <nav id="nav" aria-label="Main">
+    <a href="#/games" data-nav="games">Games</a>
+    <a href="#/mistakes" data-nav="mistakes">My mistakes</a>
+    <a href="#/practice" data-nav="practice">Practice</a>
+    <a href="#/play" data-nav="play">Play</a>
+    <a href="#/openings" data-nav="openings">Openings</a>
+    <a href="#/traps" data-nav="traps">Traps</a>
+    <a href="#/test" data-nav="test">Test board</a>
+    <a href="#/settings" data-nav="settings">Settings</a>
+  </nav>
+  <button type="button" class="icon-btn" id="theme" aria-label="Switch between light and dark"></button>
+</header>
+<main id="main" tabindex="-1"><noscript>Chess coach needs JavaScript.</noscript></main>
+<div id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>
