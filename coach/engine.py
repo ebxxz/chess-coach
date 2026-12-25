@@ -8,7 +8,7 @@ from pathlib import Path
 import chess
 import chess.engine
 
-DEFAULT_PATH = Path(__file__).resolve().parent.parent / "engine" / "stockfish"
+DEFAULT_PATH = Path(__file__).resolve().parent.parent / "engine" / ("stockfish.exe" if os.name == "nt" else "stockfish")
 
 
 def to_eval(score: chess.engine.PovScore) -> dict:

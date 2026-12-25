@@ -2,6 +2,7 @@
 import json
 import logging
 import mimetypes
+import os
 import re
 import threading
 from datetime import datetime, timezone
@@ -440,6 +441,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = os.name != "nt"        # on Windows this would let two copies share the port
 
     def __init__(self, app, port=8137, web=WEB):
         self.app = app

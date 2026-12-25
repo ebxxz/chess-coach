@@ -137,12 +137,12 @@ class Human:
 
     def _load(self):
         if self._model is None:
-            raw = json.loads((self.data / "model.json").read_text())
+            raw = json.loads((self.data / "model.json").read_text(encoding="utf-8"))
             if raw["features"] != list(FEATURES):
                 raise RuntimeError("data/human/model.json does not fit this version. Run tools/fit_human.py again.")
             self._model = {int(k): v for k, v in raw["weights"].items()}
             book = {}
-            with gzip.open(self.data / "book.tsv.gz", "rt") as f:
+            with gzip.open(self.data / "book.tsv.gz", "rt", encoding="utf-8") as f:
                 for line in f:
                     level, epd, moves = line.rstrip("\n").split("\t")
                     book[int(level), epd] = {u: int(n) for u, n in (m.split(":") for m in moves.split(" "))}

@@ -4,12 +4,29 @@ A free, local chess coach. It imports your games, analyses them with Stockfish a
 why it is one, what the better move achieves, and the further steps. It also finds your most common mistakes,
 turns them into practice positions, teaches openings and opening traps, and has opponents to play against.
 
-## Start
+## Start on Windows
 
-    ./start.sh            # opens http://127.0.0.1:8137, stop with Ctrl-C
+1. Install [Python](https://www.python.org/downloads/) 3.11 or newer.
+2. Download this project (green **Code** button, **Download ZIP**) and extract the ZIP. Do not start it from inside the ZIP.
+3. Double-click `start.bat`. If Windows warns about it, choose **More info**, then **Run anyway**.
 
-First-time setup on another machine: `python -m venv .venv && .venv/bin/pip install -r requirements.txt`,
-and put a Stockfish binary at `engine/stockfish` (or set `STOCKFISH=/path/to/stockfish`).
+The first start downloads what is missing, including the Stockfish chess engine (about 80 MB). After that it only
+takes a moment. The app opens in your browser at http://127.0.0.1:8137. Close the black window to stop it.
+
+## Start on Linux or macOS
+
+You need Python 3.11 or newer and [Stockfish](https://stockfishchess.org/download/). Once:
+
+    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+    mkdir -p engine && cp /path/to/stockfish engine/stockfish && chmod +x engine/stockfish
+
+Then:
+
+    ./start.sh            # stop with Ctrl-C
+
+Instead of copying Stockfish you can set `STOCKFISH=/path/to/stockfish`.
+
+## Your data
 
 Games and settings are stored in `data/coach.db`. The network is only used to fetch your games.
 
