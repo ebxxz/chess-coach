@@ -137,6 +137,10 @@ class DB:
         self.con.execute("PRAGMA synchronous=NORMAL")
         self.con.execute("PRAGMA foreign_keys=ON")
         self.con.executescript(SCHEMA)
+        # Pasted games used to keep the short link form. A game that is also there under the usual one stays as it is.
+        self.con.execute("UPDATE OR IGNORE games SET url=replace(url, '/game/', '/game/live/'), "
+                         "dedupe=replace(url, '/game/', '/game/live/') "
+                         "WHERE dedupe=url AND url GLOB 'https://www.chess.com/game/[0-9]*'")
 
     def close(self):
         with self.lock:

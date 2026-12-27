@@ -220,7 +220,8 @@ class App:
 
     def import_games(self, q, b):
         source = b.get("source")
-        need(source in ("chesscom", "lichess", "pgn"), "“source” must be chesscom, lichess or pgn.")
+        need(source in ("chesscom", "chesscom_link", "lichess", "pgn"),
+             "“source” must be chesscom, chesscom_link, lichess or pgn.")
         need(self.import_lock.acquire(blocking=False), "Another import is still running.", 409)
         try:
             skipped = 0
@@ -229,6 +230,14 @@ class App:
                 text = as_str(b.get("pgn"), "pgn", MAX_BODY)
                 records, skipped = importers.from_pgn(text, {name.lower()} if name else self.db.known_names())
                 remember = {"pgn_user": name} if name else {}
+            elif source == "chesscom_link":
+                name = as_str(b.get("username") or "", "username", 100).strip()
+                name = importers.check_username(name) if name else ""
+                record = importers.from_chesscom_link(as_str(b.get("url"), "url", 500),
+                                                      {name.lower()} if name else self.db.known_names())
+                need(not name or record["user_color"], f"{name} did not play in this game. It was "
+                     f"{record['white']} against {record['black']}. Leave the name empty to import it anyway.")
+                records, remember = [record], {"chesscom_user": name} if name else {}
             else:
                 name = importers.check_username(as_str(b.get("username"), "username"))
                 limit = as_int(b.get("max", 50), "max", 1, MAX_IMPORT)

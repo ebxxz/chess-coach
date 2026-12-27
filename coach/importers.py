@@ -9,6 +9,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
+import chess
 import chess.pgn
 
 from .db import UserError
@@ -17,6 +18,10 @@ from .openings import book
 USER_AGENT = "chess-coach/0.1 (local personal tool)"
 CHESSCOM = "https://api.chess.com/"
 LICHESS_GAME = re.compile(r"https://lichess\.org/([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?:/(?:white|black))?/?$")
+CHESSCOM_GAME = re.compile(r"(?:https?://)?(?:www\.)?chess\.com/(?:[a-z-]+/)?game/(?:(live|daily)/)?(\d{1,20})(?:[/?#].*)?",
+                           re.I)
+# How chess.com's own pages write moves: two characters each, from and to square; "to" also covers promotions and drops.
+MOVE_CODE = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?{~}(^)[_]@"
 USERNAME = re.compile(r"[A-Za-z0-9_-]{2,30}")
 MAX_PASTED_GAMES = 2000
 
@@ -104,6 +109,11 @@ def is_standard(h):
     return h.get("Variant", "Standard").lower() in ("standard", "chess", "from position", "normal", "")
 
 
+def chesscom_url(kind, number):
+    """The form the public game list uses, so that a game is recognised whichever way it comes in."""
+    return f"https://www.chess.com/game/{(kind or 'live').lower()}/{number}"
+
+
 def make_record(game, source, names, url=None, time_class=None, played_at=None):
     """Database columns for a parsed game, or None if there is nothing to analyse."""
     h = game.headers
@@ -118,6 +128,8 @@ def make_record(game, source, names, url=None, time_class=None, played_at=None):
             url = site
     if url and (m := LICHESS_GAME.match(url)):
         url = "https://lichess.org/" + m[1]
+    elif url and (m := CHESSCOM_GAME.fullmatch(url)):
+        url = chesscom_url(*m.groups())
     white, black = h.get("White", "?"), h.get("Black", "?")
     ours = [c for c, n in (("white", white), ("black", black)) if n.lower() in names]
     date = _date(h)
@@ -177,6 +189,78 @@ def from_chesscom(username, limit, get=fetch):
                 if len(records) >= limit:
                     return records
     return records
+
+
+def decode_moves(text, board):
+    """The moves in chess.com's compact notation, starting from board. ValueError if they make no sense."""
+    if len(text) % 2:
+        raise ValueError("odd number of characters")
+    board, moves = board.copy(), []
+    for a, b in zip(text[::2], text[1::2]):
+        start, end = MOVE_CODE.index(a), MOVE_CODE.index(b)
+        if start > 63:
+            raise ValueError("drops are not standard chess")
+        if start == end:
+            raise ValueError("not a move")         # python-chess takes a1a1 for a pass
+        promotion = ""
+        if end > 63:
+            piece, side = divmod(end - 64, 3)      # side: takes to the left, straight on, takes to the right
+            promotion = "qnrb"[piece]
+            end = start + (8 if board.turn else -8) + side - 1
+            if not 0 <= end < 64:
+                raise ValueError("promotion off the board")
+        moves.append(board.push_uci(chess.square_name(start) + chess.square_name(end) + promotion))
+    return moves
+
+
+def from_chesscom_link(link, names, get=fetch):
+    """One finished game by its address. Unlike the public game list this is up to date at once, but undocumented."""
+    m = CHESSCOM_GAME.fullmatch(link.strip())
+    if not m:
+        raise UserError("This is not a link to a chess.com game. It should look like https://www.chess.com/game/123456789.")
+    kind, number = (m[1] or "").lower(), m[2]
+    missing = "chess.com has no game at this link."
+    for kind in [kind] if kind else ["live", "daily"]:
+        try:
+            data = _json(get(f"https://www.chess.com/callback/{kind}/game/{number}", "application/json", missing,
+                             "chess.com"), "chess.com")
+            break
+        except UserError as e:
+            if e.status != 404:
+                raise UserError(f"{e} You can also paste the game as PGN.", e.status) from None
+            error = e
+    else:
+        raise error
+    try:
+        info = data["game"]
+        if not info["isFinished"]:
+            raise UserError("This game is not finished yet.")
+        if info["type"] != "chess":
+            raise UserError("This game is a variant. Only standard chess can be imported.")
+        given = info["pgnHeaders"]
+        game = chess.pgn.Game()
+        if given.get("FEN"):
+            game.setup(given["FEN"])
+        for key in ("Event", "Site", "Date", "White", "Black", "Result", "ECO", "WhiteElo", "BlackElo", "TimeControl",
+                    "Termination"):
+            if given.get(key) is not None:
+                game.headers[key] = str(given[key])
+        game.headers["Link"] = url = chesscom_url(kind, number)
+        clocks = (info.get("moveTimestamps") or "").split(",") if kind == "live" else []
+        node = game
+        for i, move in enumerate(decode_moves(info["moveList"], game.board())):
+            node = node.add_variation(move)
+            if i < len(clocks) and clocks[i].isdigit():
+                node.set_clock(int(clocks[i]) / 10)
+        ended = info.get("endTime")
+        record = make_record(game, "chesscom", names, url, "daily" if kind == "daily" else None,
+                             ended if isinstance(ended, (int, float)) else None)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise UserError("chess.com sent this game in a form this app does not understand. Paste it as PGN instead.",
+                        502) from None
+    if not record:
+        raise UserError("This game has no moves to analyse.")
+    return record
 
 
 def from_lichess(username, limit, get=fetch):

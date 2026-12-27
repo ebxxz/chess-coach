@@ -67,6 +67,7 @@ GET  /api/themes               THEMES
 GET  /api/settings             {"chesscom_user","lichess_user","depth": int, "auto_analyze": bool}
 POST /api/settings             same shape, partial
 POST /api/import               {"source":"chesscom"|"lichess","username","max":int} | {"source":"pgn","pgn":str,"username":str|null}
+                               | {"source":"chesscom_link","url":str,"username":str|null}   one game, no chess.com list delay
                                -> {"imported": n, "duplicates": n, "ids":[...]}; also remembers username
 GET  /api/games?limit&offset   {"total", "games":[Game]} newest first
 GET  /api/games/{id}           {"game": Game, "analysis": Analysis|null, "moves": [{"ply","san","uci","fen"}], "start_fen": str}

@@ -183,6 +183,89 @@ class ImportTests(Base):
         importers.from_chesscom("me", 1, get)
         self.assertEqual(len(asked), 2)      # stops as soon as it has enough
 
+    def link_data(self, **changes):
+        info = {"isFinished": True, "type": "chess", "moveList": "mC0KfA!TgvTCegZJvK1TdN80N10R1JR0JCTKCK0ZKS",
+                "endTime": 1798350404, "moveTimestamps": "2992,2988,2983",
+                "pgnHeaders": {"Event": "Live Chess", "Site": "Chess.com", "Date": "2026.12.27", "White": "Rival",
+                               "Black": "Me", "Result": "1-0", "WhiteElo": 262, "BlackElo": 257, "TimeControl": "300",
+                               "SetUp": "1", "FEN": chess.STARTING_FEN}}
+        return json.dumps({"game": {**info, **changes}}).encode()
+
+    def test_chesscom_link(self):
+        for link in ("https://www.chess.com/game/19", "chess.com/game/live/19?move=3",
+                     "https://www.chess.com/analysis/game/live/19/review"):
+            asked = []
+            r = importers.from_chesscom_link(link, {"me"}, lambda url, *_: asked.append(url) or self.link_data())
+            self.assertEqual(asked, ["https://www.chess.com/callback/live/game/19"])
+            self.assertEqual((r["url"], r["user_color"], r["time_class"], r["played_at"], r["white_elo"], r["date"]),
+                             ("https://www.chess.com/game/live/19", "black", "blitz", 1798350404, 262, "2026-12-27"))
+            game = next(importers.read_games(r["pgn"]))
+            self.assertTrue(game.end().board().is_checkmate())
+            self.assertEqual(game.next().clock(), 299.2)
+        for link in ("", "https://lichess.org/abcdefgh", "https://evil.com/www.chess.com/game/19",
+                     "https://www.chess.com/game/computer/19", "https://www.chess.com/member/me"):
+            with self.assertRaisesRegex(UserError, "not a link", msg=link):
+                importers.from_chesscom_link(link, set(), self.fail)
+
+    def test_chesscom_link_daily(self):
+        def get(url, accept, not_found, service):
+            if "/live/" in url:
+                raise UserError(not_found, 404)
+            return self.link_data(moveTimestamps="1,2,3")
+        r = importers.from_chesscom_link("https://www.chess.com/game/19", set(), get)
+        self.assertEqual((r["url"], r["time_class"]), ("https://www.chess.com/game/daily/19", "daily"))
+        self.assertNotIn("%clk", r["pgn"])
+        with self.assertRaisesRegex(UserError, "no game"):
+            importers.from_chesscom_link("https://www.chess.com/game/live/19", set(), get)
+
+    def test_chesscom_link_problems(self):
+        for data, message in ((self.link_data(isFinished=False), "not finished"),
+                              (self.link_data(type="chess960"), "variant"), (self.link_data(moveList=""), "no moves"),
+                              (self.link_data(moveList="mC0"), "PGN"), (self.link_data(moveList="aa"), "PGN"),
+                              (self.link_data(moveList=None), "PGN"), (b'{"game": []}', "PGN"), (b"<html>", "PGN")):
+            with self.assertRaisesRegex(UserError, message, msg=data):
+                importers.from_chesscom_link("https://www.chess.com/game/19", set(), lambda *_: data)
+
+    def test_decode_promotions(self):
+        white, black = chess.Board("n1n4k/1P6/8/8/8/8/8/K7 w - - 0 1"), chess.Board("k7/8/8/8/8/8/1p6/N1N4K b - - 0 1")
+        for board, start, back in ((white, "X", "8"), (black, "j", "1")):
+            found = [importers.decode_moves(start + c, board)[0].uci() for c in "{~}(^)[_]@"]
+            self.assertEqual([m[2:] for m in found],
+                             [f + back + p for p in "qnr" for f in "abc"] + ["a" + back + "b"])
+
+    def test_chesscom_link_is_not_imported_twice(self):
+        def send(**body):
+            return self.app.call("POST", "/api/import", {}, body)
+        listed = {"url": "https://www.chess.com/game/live/19", "rules": "chess", "end_time": 1, "pgn": PGN}
+        link = {"source": "chesscom_link", "url": "https://www.chess.com/game/19"}
+        with mock.patch.object(
+                importers, "from_chesscom_link",
+                lambda url, names, real=importers.from_chesscom_link: real(url, names, lambda *_: self.link_data())):
+            with self.assertRaisesRegex(UserError, "did not play"):
+                send(**link, username="Nobody")
+            self.assertEqual(self.app.db.settings()["chesscom_user"], "")
+            self.assertEqual(send(**link, username="Me")["imported"], 1)
+            self.assertEqual(self.app.db.settings()["chesscom_user"], "Me")
+            self.assertEqual(send(**link)["duplicates"], 1)
+        pages = iter([{"archives": [importers.CHESSCOM + "x"]}, {"games": [listed]}])
+        records = importers.from_chesscom("me", 5, lambda *_: json.dumps(next(pages)).encode())
+        self.assertEqual(self.app.db.add_games(records)[:2], ([], 1))
+        self.assertEqual(self.add(pgn(extra='[Link "https://www.chess.com/game/19"]\n'))["duplicates"], 1)
+
+    def test_old_short_links_are_converted(self):
+        db = self.app.db
+        ids = self.add("".join(pgn(date=f"2024.05.0{n}", extra=f'[Link "https://www.chess.com/game/{n}"]\n')
+                               for n in (1, 2)))["ids"]
+        db.con.execute("UPDATE games SET url='https://www.chess.com/game/1', dedupe='https://www.chess.com/game/1' "
+                       "WHERE id=?", (ids[0],))
+        db.con.execute("INSERT INTO games (dedupe, url, source, white, black, result, pgn) SELECT "
+                       "'https://www.chess.com/game/2', 'https://www.chess.com/game/2', source, white, black, result, pgn "
+                       "FROM games WHERE id=?", (ids[1],))
+        again = DB(self.path)
+        self.addCleanup(again.close)
+        self.assertEqual([r["url"].removeprefix("https://www.chess.com/game/") for r in
+                          again.all("SELECT url FROM games ORDER BY id")], ["live/1", "live/2", "2"])
+
     def test_lichess(self):
         text = pgn(extra='[Site "https://lichess.org/abcdefgh"]\n[Variant "Standard"]\n')
         rec = importers.from_lichess("me", 5, lambda url, *_: text.encode())

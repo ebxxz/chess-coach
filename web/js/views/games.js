@@ -29,6 +29,9 @@ export async function view(root, { signal }) {
         put(fields, h('label.wide', { for: 'pgn' }, 'PGN text, one or more games'), text,
           h('label', null, 'Or open a .pgn file', h('input', { type: 'file', id: 'pgnfile', accept: '.pgn,.txt', onchange: async (e) => { const f = e.target.files[0]; if (f) text.value = await f.text(); } })),
           h('label', null, 'Your name in these games', h('input', { id: 'user', type: 'text', autocomplete: 'off', placeholder: 'So I know which side is yours' })));
+      } else if (source === 'chesscom_link') {
+        put(fields, h('label.wide', null, 'Link to the game', h('input', { id: 'url', type: 'text', inputmode: 'url', required: true, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'https://www.chess.com/game/…' })),
+          h('label', null, 'Your chess.com username', h('input', { id: 'user', type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'So I know which side is yours', value: settings.chesscom_user || '' })));
       } else {
         put(fields, h('label', null, `${source === 'lichess' ? 'Lichess' : 'Chess.com'} username`, h('input', { id: 'user', type: 'text', required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', value: settings[source + '_user'] || '' })),
           h('label.short', null, 'Latest games', h('input', { id: 'max', type: 'number', min: 1, max: 500, required: true, value: 20 })));
@@ -38,19 +41,21 @@ export async function view(root, { signal }) {
       e.preventDefault();
       const user = form.querySelector('#user').value.trim();
       const req = source === 'pgn' ? { source, pgn: form.querySelector('#pgn').value, username: user || null }
+        : source === 'chesscom_link' ? { source, url: form.querySelector('#url').value, username: user || null }
         : { source, username: user, max: +form.querySelector('#max').value };
       go.disabled = true;
       put(status, h('span.spinner'), source === 'pgn' ? 'Reading the games…' : 'Fetching games. This can take a few seconds…');
       try {
         const r = await api('/import', { body: req, signal });
         const said = r.imported ? `Imported ${plural(r.imported, 'game')}` + (r.duplicates ? `, ${r.duplicates} were already here.` : '.')
+          : r.duplicates && source === 'chesscom_link' ? 'You already have this game.'
           : r.duplicates ? 'No new games. You already have all of these.' : 'No games found.';
-        if (source !== 'pgn') settings[source + '_user'] = user;
+        if (source === 'chesscom_link') { if (user) settings.chesscom_user = user; } else if (source !== 'pgn') settings[source + '_user'] = user;
         await refresh();
         if (first && r.imported) toast(said); else put(status, said);
       } catch (err) { if (!isAbort(err)) put(status, h('span.err', { role: 'alert' }, err.message)); }
       go.disabled = false;
-    } }, segmented('source', 'Where from', [['chesscom', 'Chess.com'], ['lichess', 'Lichess'], ['pgn', 'Paste PGN']], source, (v) => { source = v; draw(); put(status); }), fields, h('div.row', null, go, status));
+    } }, segmented('source', 'Where from', [['chesscom', 'Chess.com'], ['chesscom_link', 'Chess.com link'], ['lichess', 'Lichess'], ['pgn', 'Paste PGN']], source, (v) => { source = v; draw(); put(status); }), fields, h('div.row', null, go, status));
     draw();
     return form;
   }
