@@ -60,6 +60,12 @@ class Explanations(unittest.TestCase):
         self.check(m, e, "hung_piece")
         self.assertEqual(m["class"], "blunder")
 
+    def test_known_threat_after_a_move_that_hardly_matters(self):
+        # bxc3 was threatened already and still comes, but White is winning so clearly that no theme is given
+        m, e = ex("4k3/8/8/2p5/1p6/2N5/5PPP/R2Q2K1 w - - 0 1", "g1f1", 10)
+        self.assertEqual(e["themes"], [])
+        self.assertIn("already threatening bxc3", e["why_bad"])
+
     def test_allowed_mate(self):
         m, e = ex("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 3 3", "a7a6")
         self.check(m, e, "allowed_mate")

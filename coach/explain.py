@@ -594,7 +594,7 @@ def explain(board, move, before, after_line, eng, reader=None, is_miss=False):
 
     if danger and len(rw.moves) > 1 and danger["san"] == nb.san(rw.moves[1]) and allowed and "ignored_threat" not in themes:
         why_bad = f"{cap1(v.s(not me, 'were', 'was'))} already threatening {danger['san']} before this move. {why_bad}"
-        if themes[0].startswith("allowed") and themes[0] != "allowed_mate":
+        if themes and themes[0].startswith("allowed") and themes[0] != "allowed_mate":
             themes.insert(0, "ignored_threat")
 
     alts = []
